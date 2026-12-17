@@ -1,4 +1,4 @@
-import { DiscordMuter, HushConfig } from './types';
+import { DiscordMuter, HushConfig, MediaController } from './types';
 import { WisprGesture, GestureDeps } from './gesture';
 import { dbg } from './debug';
 
@@ -6,7 +6,8 @@ const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 // Hush's whole job: while you hold your push-to-talk shortcut (which Wispr
 // listens to natively), mute your Discord mic — and unmute on release. It never
-// touches Wispr; it only drives the Discord RPC mute.
+// touches Wispr; it only drives the Discord RPC mute. When a MediaController is
+// given it also pauses the user's media for exactly as long as Discord is muted.
 export class Orchestrator {
   private active = false;
   // Presses/releases fire from the global hook as fire-and-forget callbacks, and
@@ -23,6 +24,7 @@ export class Orchestrator {
     private readonly onActiveChange?: (active: boolean) => void,
     private readonly sleep: (ms: number) => Promise<void> = realSleep,
     gestureDeps?: GestureDeps,
+    private readonly media?: MediaController,
   ) {
     this.gesture =
       cfg.mode === 'auto'
@@ -82,6 +84,7 @@ export class Orchestrator {
     if (this.active) return;
     dbg('orchestrator: activate (mute)');
     this.setActive(true);
+    this.driveMedia('pause');
     await this.discord.setMute(true);
   }
 
@@ -92,6 +95,17 @@ export class Orchestrator {
     // now lives in the muter, so we always ask to unmute and let it decide.
     dbg('orchestrator: deactivate (unmute)');
     if (this.cfg.unmuteDelayMs > 0) await this.sleep(this.cfg.unmuteDelayMs);
+    this.driveMedia('resume'); // same moment as the unmute, after the tail delay
     await this.discord.setMute(false);
+  }
+
+  // Fire-and-forget and fully guarded: media is a bonus and must never delay,
+  // block or break the Discord mute.
+  private driveMedia(action: 'pause' | 'resume'): void {
+    try {
+      this.media?.[action]();
+    } catch (err) {
+      dbg('orchestrator: media', action, 'failed', err instanceof Error ? err.message : String(err));
+    }
   }
 }

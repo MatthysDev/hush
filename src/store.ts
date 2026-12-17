@@ -27,6 +27,8 @@ function migrate(raw: Record<string, unknown>): HushConfig {
     // New: launch-at-login. Old configs predate it → default to true (start
     // with the machine), matching DEFAULT_CONFIG.
     launchAtLogin: (raw.launchAtLogin as boolean) ?? DEFAULT_CONFIG.launchAtLogin,
+    // New: pause media while muted. Old configs predate it → off.
+    pauseMedia: (raw.pauseMedia as boolean) ?? DEFAULT_CONFIG.pauseMedia,
   };
 }
 

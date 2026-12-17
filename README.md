@@ -125,6 +125,7 @@ src/
 ├── store.ts         # Persisted config (electron-store) + migration from old configs
 ├── brand.ts         # Name, taglines, color palette
 ├── debug.ts         # Opt-in debug logging
+├── media.ts         # Pauses media players while Discord is muted (Windows, opt-in)
 ├── preload.ts       # contextBridge IPC surface for the settings window
 ├── types.ts         # Shared types (Combo, Mode, HushConfig, DiscordMuter, …)
 ├── mute-protocol.ts # LAN wire protocol + transport seam (controller ↔ host)
@@ -155,6 +156,7 @@ Defaults live in `src/config.ts` and are persisted via `electron-store`:
 | `discordRpc`    | `{ }`   | Discord app Client ID & Secret (for RPC)             |
 | `mode`          | `hold`  | `hold` (push-to-talk) or `toggle`                    |
 | `unmuteDelayMs` | `0`     | Delay before unmuting Discord on release             |
+| `pauseMedia`    | `false` | Windows: also pause Spotify, a browser video… while Discord is muted, and resume it after (`scripts/media-control.ps1`) |
 
 ## Develop
 

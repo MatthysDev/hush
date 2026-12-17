@@ -21,6 +21,15 @@ export interface DiscordMuter {
   setMute(on: boolean): Promise<void>;
 }
 
+// Pauses the user's media players while Discord is muted and resumes them after.
+// Windows only today (see media.ts); the orchestrator just needs this contract.
+export interface MediaController {
+  start(): void;
+  pause(): void;
+  resume(): void;
+  stop(): void;
+}
+
 // Credentials for the local Discord RPC connection (from the Discord dev portal).
 export interface DiscordRpc {
   clientId: string;
@@ -73,4 +82,7 @@ export interface HushConfig {
   // Launch Hush automatically when you log in to the machine. Applied via
   // app.setLoginItemSettings; persisted so the choice survives restarts.
   launchAtLogin: boolean;
+  // Also pause media players (Spotify, a video in the browser, ...) while Discord is
+  // muted, and resume them afterwards. Opt-in; Windows only.
+  pauseMedia: boolean;
 }

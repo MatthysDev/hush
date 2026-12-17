@@ -77,7 +77,13 @@
         "nsis"
       ],
       "icon": "assets/icon.ico",
-      "artifactName": "Hush-Setup.exe"
+      "artifactName": "Hush-Setup.exe",
+      "extraResources": [
+        {
+          "from": "scripts/media-control.ps1",
+          "to": "media-control.ps1"
+        }
+      ]
     }
   }
 }

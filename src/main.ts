@@ -28,6 +28,7 @@ import { appBundlePath, canDragPermissions } from './mac-drag';
 import { resolveLocationSwitch } from './location-switch';
 import { shouldShowWindowOnLaunch } from './launch';
 import { checkForUpdate, UpdateInfo, FetchLike } from './update-check';
+import { createMediaController } from './media';
 
 interface MacPermissions {
   getAuthStatus(type: string): string;
@@ -68,6 +69,14 @@ let win: BrowserWindow | null = null;
 // Mutes Discord over RPC (the only approach Discord honors). Shared across
 // config reloads; reconnected when credentials change.
 const discord = new DiscordRpcMuter();
+// Pauses media players while Discord is muted (opt-in; Windows only, null elsewhere).
+// Packaged builds ship the helper script as an extra resource.
+const media = createMediaController(
+  process.platform,
+  app.isPackaged
+    ? path.join(process.resourcesPath, 'media-control.ps1')
+    : path.join(__dirname, '..', 'scripts', 'media-control.ps1'),
+);
 // Controller-side muter (role === 'controller'). Talks to a remote host over the LAN.
 const remote = new RemoteDiscordMuter(wsClientFactory);
 // Host-side relay (role === 'host'). Lazily created in startHost().
@@ -162,6 +171,14 @@ function refreshTrayMenu() {
       { label: `Raccourci : ${comboLabel(cfg.shortcut)}`, enabled: false },
       { label: `Mode : ${modeLabel(cfg.mode)}`, enabled: false },
       { label: `Discord : ${rpcLabel(discord.getState())}`, enabled: false },
+      ...(media
+        ? [{
+            label: 'Pause des médias pendant la dictée',
+            type: 'checkbox' as const,
+            checked: cfg.pauseMedia,
+            click: () => setPauseMedia(!cfg.pauseMedia),
+          }]
+        : []),
       { type: 'separator' },
       { label: 'Emplacement de Discord', enabled: false },
       ...discordLocationMenuItems(),
@@ -248,6 +265,10 @@ function applyConfig(next: HushConfig) {
   cfg = next;
   active = false;
 
+  // Media pausing is opt-in. Warm the helper up so the first dictation is instant;
+  // stopping it (setting off) also resumes anything it was holding.
+  if (cfg.pauseMedia) media?.start(); else media?.stop();
+
   // The host never runs a shortcut listener — it only relays remote commands.
   if (cfg.role === 'host') {
     orchestrator = null;
@@ -262,7 +283,7 @@ function applyConfig(next: HushConfig) {
   orchestrator = new Orchestrator(muter, cfg, (isActive) => {
     active = isActive;
     pushStatus();
-  });
+  }, undefined, undefined, (cfg.pauseMedia && media) || undefined);
   // Fn is invisible to uiohook — it's polled via CoreGraphics instead.
   input = isFnCombo(cfg.shortcut) ? new FnInputEngine() : new UiohookInputEngine(cfg.shortcut);
   input.onPress(() => { if (capturing) return; void orchestrator?.onPress(); });
@@ -501,6 +522,7 @@ function captureCombo(): Promise<CaptureResult> {
 function cleanup() {
   void orchestrator?.forceRelease();
   input?.stop();
+  media?.stop(); // resumes anything still paused
   remote.disconnect();
   stopDiscovery();
   stopHost();
@@ -559,6 +581,19 @@ function switchDiscordLocation(target: 'local' | 'controller'): void {
     win?.webContents.send('config-updated', saved); // resync an open window
   } catch (err) {
     dbg('switchDiscordLocation failed', err instanceof Error ? err.message : String(err));
+  }
+}
+
+// Tray toggle for "pause media while dictating", same save-and-apply path as the
+// fast location switch above.
+function setPauseMedia(next: boolean): void {
+  try {
+    const prev = cfg;
+    const saved = saveConfig({ ...cfg, pauseMedia: next });
+    applyRoleTransition(prev, saved);
+    win?.webContents.send('config-updated', saved); // resync an open window
+  } catch (err) {
+    dbg('setPauseMedia failed', err instanceof Error ? err.message : String(err));
   }
 }
 

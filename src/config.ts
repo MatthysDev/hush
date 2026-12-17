@@ -17,6 +17,8 @@ export const DEFAULT_CONFIG: HushConfig = {
   // Start with the machine by default — Hush is a set-and-forget menu-bar app,
   // so relaunching it after every reboot is friction the user shouldn't need.
   launchAtLogin: true,
+  // Opt-in: pausing the user's music is a visible side effect.
+  pauseMedia: false,
 };
 
 export function validateConfig(cfg: HushConfig): void {
