@@ -2,6 +2,11 @@ import { uIOhook, UiohookKey } from 'uiohook-napi';
 import { Combo, InputEngine, Mod } from './types';
 import { normalizeMods } from './combo';
 import { dbg } from './debug';
+import { createKeyStateProbe, KeyStateProbe } from './key-state';
+
+// How long a modifier must have been "held" before we trust the OS over our own
+// bookkeeping when they disagree (see TriggerDetector.dropStuckModifiers).
+const STALE_MODIFIER_MS = 1000;
 
 interface UiohookEvent {
   keycode: number;
@@ -65,6 +70,7 @@ export class TriggerDetector {
   private pressed = new Set<Mod>(); // currently-held modifiers (live, physical)
   private keyLatched = false;       // key-mode latch
   private modActive = false;        // modifier-only latch
+  private downSince = new Map<Mod, number>(); // when each held modifier went down
   private pressCb: () => void = () => {};
   private releaseCb: () => void = () => {};
 
@@ -72,7 +78,13 @@ export class TriggerDetector {
   private readonly modOnly: boolean;
   private readonly key: string; // uppercased; '' when modifier-only
 
-  constructor(trigger: Combo) {
+  constructor(
+    trigger: Combo,
+    // Optional ground truth from the OS, used to drop a modifier whose key-up we missed.
+    private readonly probe?: KeyStateProbe,
+    private readonly now: () => number = Date.now,
+    private readonly staleMs = STALE_MODIFIER_MS,
+  ) {
     this.reqMods = normalizeMods(trigger.mods);
     this.modOnly = !trigger.key;
     this.key = trigger.key ? trigger.key.toUpperCase() : '';
@@ -82,18 +94,41 @@ export class TriggerDetector {
   onRelease(cb: () => void): void { this.releaseCb = cb; }
 
   modDown(mod: Mod): void {
+    this.dropStuckModifiers(mod);
+    if (!this.pressed.has(mod)) this.downSince.set(mod, this.now()); // not on OS auto-repeat
     this.pressed.add(mod);
     if (this.modOnly) this.evalModOnly();
   }
 
   modUp(mod: Mod): void {
     this.pressed.delete(mod);
+    this.downSince.delete(mod);
     if (this.modOnly) this.evalModOnly();
+  }
+
+  // A modifier we think is held but the OS says is up, and that has been "held" for a
+  // while, is a lost key-up: forget it. Otherwise one stuck Win key makes a lone Ctrl
+  // (or the mouse's Ctrl+Tab "next tab" button) look like the full Ctrl+Win shortcut.
+  // Only long-held modifiers are checked: the hook's events reach us slightly after
+  // the fact, so a key that was just tapped must not be mistaken for a stuck one.
+  private dropStuckModifiers(except?: Mod): void {
+    if (!this.probe) return;
+    const t = this.now();
+    for (const m of [...this.pressed]) {
+      if (m === except) continue;
+      if (t - (this.downSince.get(m) ?? t) < this.staleMs) continue;
+      if (this.probe(m) === false) {
+        dbg('detector: dropping stuck modifier', m);
+        this.pressed.delete(m);
+        this.downSince.delete(m);
+      }
+    }
   }
 
   keyDown(key: string): void {
     if (this.modOnly) return;
     if (key.toUpperCase() !== this.key) return;
+    this.dropStuckModifiers();
     if (!sameMods(this.reqMods, this.pressed)) return;
     if (this.keyLatched) return; // ignore OS auto-repeat
     this.keyLatched = true;
@@ -112,6 +147,7 @@ export class TriggerDetector {
 
   reset(): void {
     this.pressed.clear();
+    this.downSince.clear();
     this.keyLatched = false;
     this.modActive = false;
   }
@@ -139,7 +175,7 @@ export class UiohookInputEngine implements InputEngine {
 
   constructor(shortcut: Combo) {
     if (shortcut.key) keyToUiohook(shortcut.key); // validate eagerly (throws on unsupported)
-    this.detector = new TriggerDetector(shortcut);
+    this.detector = new TriggerDetector(shortcut, createKeyStateProbe(process.platform));
 
     this.onKeyDown = (e) => {
       const mod = MODIFIER_MAP[e.keycode];
