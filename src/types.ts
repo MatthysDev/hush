@@ -12,6 +12,9 @@ export interface InputEngine {
   stop(): void;
   onPress(cb: () => void): void;
   onRelease(cb: () => void): void;
+  // Space pressed on top of the held shortcut (Wispr's hands-free chord). Optional:
+  // engines that can't see it (Fn) simply don't implement it.
+  onLock?(cb: () => void): void;
 }
 
 // Discord muting is done over RPC (SET_VOICE_SETTINGS), not a synthesized

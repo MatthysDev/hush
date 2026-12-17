@@ -48,6 +48,47 @@ describe('TriggerDetector — modifier-only trigger', () => {
   });
 });
 
+describe('TriggerDetector — Space on top of a modifier-only shortcut', () => {
+  const trigger: Combo = { mods: ['ctrl', 'cmd'], key: '' };
+
+  function locks(trig: Combo) {
+    const seen: string[] = [];
+    const d = new TriggerDetector(trig);
+    d.onPress(() => seen.push('press'));
+    d.onRelease(() => seen.push('release'));
+    d.onLock(() => seen.push('lock'));
+    return { d, seen };
+  }
+
+  it('reports a lock when Space goes down while the full shortcut is held', () => {
+    const { d, seen } = locks(trigger);
+    d.modDown('ctrl');
+    d.modDown('cmd');
+    d.spaceDown();
+    d.modUp('cmd');
+    expect(seen).toEqual(['press', 'lock', 'release']);
+  });
+
+  it('ignores Space before the shortcut is complete or after it is broken', () => {
+    const { d, seen } = locks(trigger);
+    d.spaceDown();
+    d.modDown('ctrl');
+    d.spaceDown();
+    d.modDown('cmd');
+    d.modUp('cmd');
+    d.spaceDown();
+    expect(seen).toEqual(['press', 'release']);
+  });
+
+  it('is not used for key shortcuts', () => {
+    const { d, seen } = locks({ mods: ['ctrl'], key: 'D' });
+    d.modDown('ctrl');
+    d.keyDown('D');
+    d.spaceDown();
+    expect(seen).toEqual(['press']);
+  });
+});
+
 describe('TriggerDetector — key trigger', () => {
   const trigger: Combo = { mods: ['ctrl', 'alt', 'cmd'], key: 'D' };
 
