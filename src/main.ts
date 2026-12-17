@@ -267,6 +267,7 @@ function applyConfig(next: HushConfig) {
   input = isFnCombo(cfg.shortcut) ? new FnInputEngine() : new UiohookInputEngine(cfg.shortcut);
   input.onPress(() => { if (capturing) return; void orchestrator?.onPress(); });
   input.onRelease(() => { if (capturing) return; void orchestrator?.onRelease(); });
+  input.onLock?.(() => { if (capturing) return; orchestrator?.onLock(); });
 
   try {
     input.start();

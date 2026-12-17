@@ -67,6 +67,7 @@ export class TriggerDetector {
   private modActive = false;        // modifier-only latch
   private pressCb: () => void = () => {};
   private releaseCb: () => void = () => {};
+  private lockCb: () => void = () => {};
 
   private readonly reqMods: Mod[];
   private readonly modOnly: boolean;
@@ -80,6 +81,15 @@ export class TriggerDetector {
 
   onPress(cb: () => void): void { this.pressCb = cb; }
   onRelease(cb: () => void): void { this.releaseCb = cb; }
+  onLock(cb: () => void): void { this.lockCb = cb; }
+
+  // Space went down. Only counts on top of a held modifier-only shortcut, which is
+  // how Wispr Flow's hands-free chord is built (e.g. Ctrl+Win+Space on Windows).
+  spaceDown(): void {
+    if (!this.modOnly || !this.modActive) return;
+    dbg('detector: space on top of the shortcut', [...this.pressed]);
+    this.lockCb();
+  }
 
   modDown(mod: Mod): void {
     this.pressed.add(mod);
@@ -144,6 +154,9 @@ export class UiohookInputEngine implements InputEngine {
     this.onKeyDown = (e) => {
       const mod = MODIFIER_MAP[e.keycode];
       if (mod) { this.detector.modDown(mod); return; }
+      // Wispr's hands-free chord (shortcut+Space) is a Windows convention; on macOS
+      // it is Fn+Space, which this engine does not see.
+      if (e.keycode === table.Space && process.platform === 'win32') { this.detector.spaceDown(); return; }
       const key = uiohookKeyToKey(e.keycode);
       if (key) this.detector.keyDown(key);
     };
@@ -158,6 +171,7 @@ export class UiohookInputEngine implements InputEngine {
 
   onPress(cb: () => void): void { this.detector.onPress(cb); }
   onRelease(cb: () => void): void { this.detector.onRelease(cb); }
+  onLock(cb: () => void): void { this.detector.onLock(cb); }
 
   start(): void {
     if (this.started) return;

@@ -152,6 +152,28 @@ describe('Orchestrator auto mode (Wispr mirror)', () => {
     expect(calls).toEqual(['mute:true', 'mute:false']);
   });
 
+  it('shortcut+Space latches muted through release; a single TAP then stops', async () => {
+    const { o, calls, advance } = autoRig();
+    await o.onPress();
+    o.onLock();
+    advance(30);
+    await o.onRelease();
+    advance(5000);
+    await o.whenIdle();
+    expect(calls).toEqual(['mute:true']);
+    await o.onPress(); advance(60); await o.onRelease();
+    await o.whenIdle();
+    expect(calls).toEqual(['mute:true', 'mute:false']);
+  });
+
+  it('onLock is ignored outside auto mode', async () => {
+    const { calls, o } = rig({ mode: 'hold' });
+    await o.onPress();
+    o.onLock();
+    await o.onRelease();
+    expect(calls).toEqual(['mute:true', 'mute:false']);
+  });
+
   it('a lone TAP mutes briefly then unmutes (no latch)', async () => {
     const { o, calls, advance } = autoRig();
     await o.onPress(); advance(80); await o.onRelease();

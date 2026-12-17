@@ -59,6 +59,12 @@ export class Orchestrator {
     );
   }
 
+  // Shortcut+Space (Wispr's hands-free chord). Only meaningful in auto mode, where a
+  // gesture recognizer tracks the session; hold/toggle have no hands-free state.
+  onLock(): void {
+    this.gesture?.lock();
+  }
+
   async onRelease(): Promise<void> {
     if (this.gesture) { this.gesture.release(); return; }
     return this.enqueue(() => (this.cfg.mode === 'hold' ? this.deactivate() : Promise.resolve()));

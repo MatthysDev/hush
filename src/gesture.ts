@@ -97,6 +97,20 @@ export class WisprGesture {
     }, this.doubleTapMs);
   }
 
+  // Wispr Flow's hands-free chord on Windows is <push-to-talk shortcut>+Space: it
+  // starts hands-free right away, no double-tap. Called when Space goes down on top
+  // of the held shortcut; the session then stays active after release, until the
+  // next tap (or the chord again) stops it.
+  lock(): void {
+    // Not held (nothing to lock), or already hands-free: then this press is the one
+    // that stops the session, and the Space of the stop chord must not re-latch it.
+    if (!this.active || this.latched) return;
+    this.clearPending();
+    this.awaitingSecond = false;
+    this.latched = true;
+    dbg('gesture: shortcut+Space → hands-free on');
+  }
+
   // Watchdog / mode teardown: force everything off.
   reset(): void {
     this.clearPending();

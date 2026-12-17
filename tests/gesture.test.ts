@@ -103,6 +103,59 @@ describe('WisprGesture — hands-free (double-tap → tap)', () => {
   });
 });
 
+describe('WisprGesture — shortcut+Space (Wispr hands-free chord)', () => {
+  it('locks while held: stays active after release, a single tap stops', () => {
+    const { g, events, advance } = harness();
+    g.press();
+    advance(600);
+    g.lock();
+    g.release();
+    advance(5000);
+    expect(events).toEqual(['mute']);
+    expect(g.isActive()).toBe(true);
+    g.press(); advance(60); g.release();
+    expect(events).toEqual(['mute', 'unmute']);
+  });
+
+  it('works when the chord is pressed and released within tap time', () => {
+    const { g, events, advance } = harness();
+    g.press();
+    advance(20);
+    g.lock();
+    advance(20);
+    g.release(); // would otherwise look like a lone tap and unmute after 350 ms
+    advance(5000);
+    expect(events).toEqual(['mute']);
+    expect(g.isActive()).toBe(true);
+  });
+
+  it('the chord stops a hands-free session and does not re-latch it', () => {
+    const { g, events, advance } = harness();
+    g.press(); advance(50); g.lock(); g.release(); // start
+    advance(2000);
+    g.press(); advance(20); g.lock(); advance(20); g.release(); // stop chord
+    expect(events).toEqual(['mute', 'unmute']);
+    expect(g.isActive()).toBe(false);
+  });
+
+  it('does nothing when the shortcut is not held', () => {
+    const { g, events, advance } = harness();
+    g.lock();
+    advance(1000);
+    expect(events).toEqual([]);
+    expect(g.isActive()).toBe(false);
+  });
+
+  it('a hold right after still works as push-to-talk', () => {
+    const { g, events, advance } = harness();
+    g.press(); advance(50); g.lock(); g.release();
+    g.press(); advance(50); g.release(); // stop
+    events.length = 0;
+    g.press(); advance(800); g.release();
+    expect(events).toEqual(['mute', 'unmute']);
+  });
+});
+
 describe('WisprGesture — reset (watchdog)', () => {
   it('force-unmutes when latched', () => {
     const { g, events, advance } = harness();
