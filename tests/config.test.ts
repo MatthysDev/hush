@@ -90,6 +90,12 @@ describe('launch at login', () => {
   it('defaults to launching Hush at login', () => {
     expect(DEFAULT_CONFIG.launchAtLogin).toBe(true);
   });
+  it('keeps media pausing opt-in by default', () => {
+    expect(DEFAULT_CONFIG.pauseMedia).toBe(false);
+  });
+  it('accepts pauseMedia enabled', () => {
+    expect(() => validateConfig({ ...DEFAULT_CONFIG, pauseMedia: true })).not.toThrow();
+  });
   it('accepts launchAtLogin disabled', () => {
     expect(() => validateConfig({ ...DEFAULT_CONFIG, launchAtLogin: false })).not.toThrow();
   });

@@ -22,6 +22,8 @@ const els = {
   delay: $('delay'),
   delayVal: $('delay-val'),
   launchAtLogin: $('launch-at-login'),
+  pauseMedia: $('pause-media'),
+  pauseMediaRow: $('pause-media-row'),
   err: $('err'),
   save: $('save'),
   quit: $('quit'),
@@ -78,6 +80,8 @@ function render() {
   els.delay.value = String(cfg.unmuteDelayMs);
   els.delayVal.textContent = String(cfg.unmuteDelayMs);
   els.launchAtLogin.checked = cfg.launchAtLogin;
+  els.pauseMediaRow.hidden = !window.hush.isWindows;
+  els.pauseMedia.checked = Boolean(cfg.pauseMedia);
   if (document.activeElement !== els.rpcId) els.rpcId.value = cfg.discordRpc.clientId || '';
   if (document.activeElement !== els.rpcSecret) els.rpcSecret.value = cfg.discordRpc.clientSecret || '';
   reflectRoleControls(els);
@@ -165,6 +169,12 @@ els.delay.addEventListener('input', () => {
 // effect without needing the Save button.
 els.launchAtLogin.addEventListener('change', async () => {
   cfg.launchAtLogin = els.launchAtLogin.checked;
+  await persist();
+});
+
+// Pause-media applies as soon as it is toggled, like launch-at-login.
+els.pauseMedia.addEventListener('change', async () => {
+  cfg.pauseMedia = els.pauseMedia.checked;
   await persist();
 });
 

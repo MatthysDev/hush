@@ -163,6 +163,76 @@ describe('Orchestrator auto mode (Wispr mirror)', () => {
   });
 });
 
+describe('Orchestrator media pausing', () => {
+  // Shares one call log with the muter so the relative order is observable.
+  function mediaRig(over: Partial<HushConfig> = {}, sleep?: (ms: number) => Promise<void>) {
+    const calls: string[] = [];
+    const media = {
+      start: () => calls.push('media:start'),
+      pause: () => calls.push('media:pause'),
+      resume: () => calls.push('media:resume'),
+      stop: () => calls.push('media:stop'),
+    };
+    const cfg: HushConfig = { ...DEFAULT_CONFIG, mode: 'hold', unmuteDelayMs: 0, ...over };
+    const o = new Orchestrator(new FakeMuter(calls), cfg, undefined, sleep, undefined, media);
+    return { calls, o };
+  }
+
+  it('pauses with the mute and resumes with the unmute', async () => {
+    const { calls, o } = mediaRig();
+    await o.onPress();
+    await o.onRelease();
+    expect(calls).toEqual(['media:pause', 'mute:true', 'media:resume', 'mute:false']);
+  });
+
+  it('resumes after the unmute delay, not before', async () => {
+    const calls: string[] = [];
+    const sleep = async (ms: number) => { calls.push(`sleep:${ms}`); };
+    const media = { start() {}, stop() {}, pause: () => calls.push('media:pause'), resume: () => calls.push('media:resume') };
+    const o = new Orchestrator(new FakeMuter(calls), {
+      ...DEFAULT_CONFIG, mode: 'hold', unmuteDelayMs: 40,
+    }, undefined, sleep, undefined, media);
+    await o.onPress();
+    await o.onRelease();
+    expect(calls).toEqual(['media:pause', 'mute:true', 'sleep:40', 'media:resume', 'mute:false']);
+  });
+
+  it('does not pause twice for a duplicated press', async () => {
+    const { calls, o } = mediaRig();
+    await o.onPress();
+    await o.onPress();
+    expect(calls.filter((c) => c === 'media:pause')).toHaveLength(1);
+  });
+
+  it('forceRelease resumes the media too', async () => {
+    const { calls, o } = mediaRig();
+    await o.onPress();
+    await o.forceRelease();
+    expect(calls).toEqual(['media:pause', 'mute:true', 'media:resume', 'mute:false']);
+  });
+
+  it('a controller that throws never blocks the mute', async () => {
+    const calls: string[] = [];
+    const media = {
+      start() {}, stop() {},
+      pause: () => { throw new Error('boom'); },
+      resume: () => { throw new Error('boom'); },
+    };
+    const o = new Orchestrator(new FakeMuter(calls), { ...DEFAULT_CONFIG, mode: 'hold', unmuteDelayMs: 0 },
+      undefined, undefined, undefined, media);
+    await o.onPress();
+    await o.onRelease();
+    expect(calls).toEqual(['mute:true', 'mute:false']);
+  });
+
+  it('without a media controller nothing changes', async () => {
+    const { calls, o } = rig();
+    await o.onPress();
+    await o.onRelease();
+    expect(calls).toEqual(['mute:true', 'mute:false']);
+  });
+});
+
 describe('Orchestrator onActiveChange', () => {
   it('notifies on activate and deactivate', async () => {
     const calls: string[] = [];
