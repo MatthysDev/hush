@@ -483,22 +483,40 @@ describe('DiscordRpcMuter restores prior voice state (snapshot/restore)', () => 
     const { m, client } = await connectedMuter({ mute: false, deaf: false });
     await m.setMute(true);
     await m.setMute(false);
-    expect(sets(client)).toEqual([{ mute: true }, { mute: false, deaf: false }]);
+    expect(sets(client)).toEqual([{ mute: true }, { mute: false }]);
   });
 
-  it('stays muted on release if already self-muted before', async () => {
+  it('sends nothing at all when already self-muted before', async () => {
     const { m, client } = await connectedMuter({ mute: true, deaf: false });
     await m.setMute(true);
     await m.setMute(false);
-    expect(sets(client)).toEqual([{ mute: true }, { mute: true, deaf: false }]);
+    expect(sets(client)).toEqual([]);
   });
 
-  it('stays deafened on release if deafened before (deaf preserved, never asserted during hold)', async () => {
+  it('sends nothing at all when deafened and muted before', async () => {
     const { m, client } = await connectedMuter({ mute: true, deaf: true });
     await m.setMute(true);
     await m.setMute(false);
-    // hold asserts only { mute: true } (no deaf field); release restores both.
-    expect(sets(client)).toEqual([{ mute: true }, { mute: true, deaf: true }]);
+    expect(sets(client)).toEqual([]);
+  });
+
+  // Any voice command sent to a deafened user can undo the deafen, whatever the
+  // self-mute flag says, so a deafened user gets no command at all.
+  it('keeps the user deafened when Discord reports deafened but not self-muted', async () => {
+    const { m, client } = await connectedMuter({ mute: false, deaf: true });
+    await m.setMute(true);
+    await m.setMute(false);
+    expect(sets(client)).toEqual([]);
+    expect(client.voiceSettings).toEqual({ mute: false, deaf: true });
+  });
+
+  it('leaves a deafen made during the dictation in place', async () => {
+    const { m, client } = await connectedMuter({ mute: false, deaf: false });
+    await m.setMute(true);
+    client.voiceSettings = { mute: true, deaf: true }; // user deafens mid-hold
+    await m.setMute(false);
+    expect(sets(client)).toEqual([{ mute: true }]);
+    expect(client.voiceSettings).toEqual({ mute: true, deaf: true });
   });
 
   it('snapshots only once across a double setMute(true) (idempotent hold)', async () => {
@@ -523,8 +541,8 @@ describe('DiscordRpcMuter restores prior voice state (snapshot/restore)', () => 
     client.fireDisconnected();                          // RPC drops mid-hold
     const client2 = await reconnect({ mute: true, deaf: true }); // user self-deafens while Hush is down
     await m.setMute(true);                              // must RE-snapshot the current { mute:true, deaf:true }
-    await m.setMute(false);                             // restore -> must be current, not stale
-    expect(sets(client2).pop()).toEqual({ mute: true, deaf: true });
+    await m.setMute(false);                             // current state wins, not the stale snapshot
+    expect(sets(client2)).toEqual([]);
   });
 
   it('does a plain unmute on release after a mid-hold drop cleared the hold (never stuck muted)', async () => {
