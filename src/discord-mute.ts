@@ -291,11 +291,13 @@ export class DiscordRpcMuter implements DiscordMuter {
     this.priorState = null;
   }
 
-  // Mute for dictation, remembering the user's prior voice state so release can
-  // restore it. On the entering edge we snapshot { mute, deaf } and assert only
-  // mute:true (deaf is left untouched during the hold). On release we restore the
-  // exact snapshot — so someone already muted or deafened is left that way. A
-  // failed snapshot degrades to a plain unmute (best-effort, never worse).
+  // Mute for dictation, remembering the user's prior voice state. Someone already
+  // muted or deafened needs nothing from us, so Discord is left completely alone:
+  // sending voice settings to a deafened user can undo the deafen (seen on Windows,
+  // with Discord reporting { mute: true, deaf: true }: holding the shortcut and
+  // "restoring" that same state removed both). Otherwise we mute on the entering
+  // edge and unmute on release, unless the user deafened in the meantime. We only
+  // ever send `mute`, never `deaf`.
   async setMute(on: boolean): Promise<void> {
     if (!this.client || this.state !== 'connected') {
       dbg('rpc: setMute skipped (not connected)', { on });
@@ -307,24 +309,30 @@ export class DiscordRpcMuter implements DiscordMuter {
           this.priorState = await this.readVoiceState();
           this.heldByHush = true;
         }
+        if (this.priorState && (this.priorState.mute || this.priorState.deaf)) {
+          dbg('rpc: already muted or deafened, leaving Discord untouched', this.priorState);
+          return;
+        }
         await this.client.setVoiceSettings({ mute: true });
         dbg('rpc: setMute', { on: true });
       } else {
-        // Release. Restore the snapshot taken on the entering edge. If we have
-        // none — never held, or the hold was lost to a mid-session RPC drop that
-        // cleared it — fall back to a plain unmute: every caller only asks to
-        // unmute when it believes a mute is outstanding, so honoring it never
-        // leaves Discord stuck muted. Restore sends both flags; the fallback
-        // leaves deaf untouched.
+        // Release. With no snapshot (never held, or the hold was lost to a
+        // mid-session RPC drop that cleared it) we still unmute: every caller only
+        // asks when it believes a mute is outstanding, so Discord is never left
+        // stuck muted.
         const prior = this.priorState;
         this.clearHold();
-        if (prior) {
-          await this.client.setVoiceSettings({ mute: prior.mute, deaf: prior.deaf });
-          dbg('rpc: restore prior voice state', prior);
-        } else {
-          await this.client.setVoiceSettings({ mute: false });
-          dbg('rpc: setMute', { on: false });
+        if (prior && (prior.mute || prior.deaf)) {
+          dbg('rpc: release, nothing to undo', prior);
+          return;
         }
+        const current = await this.readVoiceState();
+        if (current?.deaf) {
+          dbg('rpc: release, deafened meanwhile, leaving Discord untouched', current);
+          return;
+        }
+        await this.client.setVoiceSettings({ mute: false });
+        dbg('rpc: setMute', { on: false });
       }
     } catch (err) {
       // A dropped socket (Discord quit mid-session) lands here — degrade to
